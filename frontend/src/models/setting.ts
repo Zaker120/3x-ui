@@ -35,6 +35,7 @@ export class AllSetting {
   subProfileUrl = '';
   subAnnounce = '';
   subEnableRouting = true;
+  subRoutingSource: 'default' | 'jsonsub' | 'whitelist' | 'custom' = 'default';
   subRoutingRules = '';
   subListen = '';
   subPort = 2096;

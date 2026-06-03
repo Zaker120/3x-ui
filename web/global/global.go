@@ -69,3 +69,16 @@ func TriggerRestart() bool {
 	fn()
 	return true
 }
+
+var geoAutoUpdateReloader func(string) error
+
+func SetGeoAutoUpdateReloader(f func(string) error) {
+	geoAutoUpdateReloader = f
+}
+
+func ReloadGeoAutoUpdate(expr string) error {
+	if geoAutoUpdateReloader == nil {
+		return nil
+	}
+	return geoAutoUpdateReloader(expr)
+}

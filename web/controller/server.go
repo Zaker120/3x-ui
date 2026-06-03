@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/mhsanaei/3x-ui/v3/database"
@@ -16,7 +17,10 @@ import (
 	"github.com/mhsanaei/3x-ui/v3/web/websocket"
 
 	"github.com/gin-gonic/gin"
+	"github.com/robfig/cron/v3"
 )
+
+var cronParser = cron.NewParser(cron.Minute | cron.Hour | cron.Dom | cron.Month | cron.Dow | cron.Descriptor)
 
 var filenameRegex = regexp.MustCompile(`^[a-zA-Z0-9_\-.]+$`)
 
@@ -50,6 +54,9 @@ func (a *ServerController) initRouter(g *gin.RouterGroup) {
 	g.GET("/xrayObservatoryHistory/:tag/:bucket", a.getXrayObservatoryHistoryBucket)
 	g.GET("/getXrayVersion", a.getXrayVersion)
 	g.GET("/getPanelUpdateInfo", a.getPanelUpdateInfo)
+	g.GET("/getGeofilesStats", a.getGeofilesStats)
+	g.GET("/getGeoAutoUpdate", a.getGeoAutoUpdate)
+	g.POST("/setGeoAutoUpdate", a.setGeoAutoUpdate)
 	g.GET("/getConfigJson", a.getConfigJson)
 	g.GET("/getDb", a.getDb)
 	g.GET("/getNewUUID", a.getNewUUID)
@@ -190,6 +197,78 @@ func (a *ServerController) installXray(c *gin.Context) {
 func (a *ServerController) updatePanel(c *gin.Context) {
 	err := a.panelService.StartUpdate()
 	jsonMsg(c, I18nWeb(c, "pages.index.panelUpdateStartedPopover"), err)
+}
+
+func (a *ServerController) getGeofilesStats(c *gin.Context) {
+	jsonObj(c, a.serverService.GetGeofilesStats(), nil)
+}
+
+func (a *ServerController) getGeoAutoUpdate(c *gin.Context) {
+	enabled, _ := a.settingService.GetGeoAutoUpdate()
+	expr, _ := a.settingService.GetGeoAutoUpdateCron()
+	if expr == "" {
+		expr = "@daily"
+	}
+	sources, _ := a.settingService.GetGeoAutoUpdateSources()
+	lastAt, _ := a.settingService.GetGeoLastAutoUpdateAt()
+	lastStatus, _ := a.settingService.GetGeoLastAutoUpdateStatus()
+	jsonObj(c, gin.H{
+		"enabled":    enabled,
+		"cron":       expr,
+		"sources":    sources,
+		"lastAt":     lastAt,
+		"lastStatus": lastStatus,
+	}, nil)
+}
+
+func (a *ServerController) setGeoAutoUpdate(c *gin.Context) {
+	var body struct {
+		Enabled bool     `json:"enabled" form:"enabled"`
+		Cron    string   `json:"cron" form:"cron"`
+		Sources []string `json:"sources" form:"sources"`
+	}
+	if err := c.ShouldBind(&body); err != nil {
+		jsonMsg(c, "", err)
+		return
+	}
+	if body.Cron != "" {
+		if _, err := cronParser.Parse(body.Cron); err != nil {
+			jsonMsg(c, "", fmt.Errorf("invalid cron expression %q: %v", body.Cron, err))
+			return
+		}
+	}
+	validSources := map[string]bool{"main": true, "IR": true, "RU": true, "ROSCOM": true}
+	sanitized := make([]string, 0, len(body.Sources))
+	for _, source := range body.Sources {
+		source = strings.TrimSpace(source)
+		if source == "" {
+			continue
+		}
+		if !validSources[source] {
+			jsonMsg(c, "", fmt.Errorf("unknown geo source %q", source))
+			return
+		}
+		sanitized = append(sanitized, source)
+	}
+	if err := a.settingService.SetGeoAutoUpdate(body.Enabled); err != nil {
+		jsonMsg(c, "", err)
+		return
+	}
+	if err := a.settingService.SetGeoAutoUpdateSources(strings.Join(sanitized, ",")); err != nil {
+		jsonMsg(c, "", err)
+		return
+	}
+	if body.Cron != "" {
+		if err := a.settingService.SetGeoAutoUpdateCron(body.Cron); err != nil {
+			jsonMsg(c, "", err)
+			return
+		}
+		if err := global.ReloadGeoAutoUpdate(body.Cron); err != nil {
+			jsonMsg(c, "", err)
+			return
+		}
+	}
+	jsonMsg(c, "ok", nil)
 }
 
 // updateGeofile updates the specified geo file for Xray.

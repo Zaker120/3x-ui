@@ -1,4 +1,4 @@
-import { Collapse, Divider, Input, InputNumber, Switch } from 'antd';
+import { Collapse, Divider, Input, InputNumber, Select, Switch } from 'antd';
 import { useTranslation } from 'react-i18next';
 import type { AllSetting } from '@/models/setting';
 import { SettingListItem } from '@/components/ui';
@@ -90,6 +90,18 @@ export default function SubscriptionGeneralTab({ allSetting, updateSetting }: Su
 
             <SettingListItem paddings="small" title={t('pages.settings.subEnableRouting')} description={t('pages.settings.subEnableRoutingDesc')}>
               <Switch checked={allSetting.subEnableRouting} onChange={(v) => updateSetting({ subEnableRouting: v })} />
+            </SettingListItem>
+            <SettingListItem paddings="small" title={t('pages.settings.subRoutingSource')} description={t('pages.settings.subRoutingSourceDesc')}>
+              <Select
+                value={allSetting.subRoutingSource || 'default'}
+                options={[
+                  { value: 'default', label: 'RoscomVPN Default' },
+                  { value: 'jsonsub', label: 'RoscomVPN JSONSub' },
+                  { value: 'whitelist', label: 'RoscomVPN Whitelist' },
+                  { value: 'custom', label: t('pages.settings.subRoutingSourceCustom') },
+                ]}
+                onChange={(v) => updateSetting({ subRoutingSource: v })}
+              />
             </SettingListItem>
             <SettingListItem paddings="small" title={t('pages.settings.subRoutingRules')} description={t('pages.settings.subRoutingRulesDesc')}>
               <Input.TextArea value={allSetting.subRoutingRules} placeholder="happ://routing/add/..."

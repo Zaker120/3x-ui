@@ -19,6 +19,7 @@ import (
 	"github.com/mhsanaei/3x-ui/v3/logger"
 	"github.com/mhsanaei/3x-ui/v3/util/common"
 	"github.com/mhsanaei/3x-ui/v3/web/controller"
+	"github.com/mhsanaei/3x-ui/v3/web/global"
 	"github.com/mhsanaei/3x-ui/v3/web/job"
 	"github.com/mhsanaei/3x-ui/v3/web/locale"
 	"github.com/mhsanaei/3x-ui/v3/web/middleware"
@@ -112,8 +113,29 @@ type Server struct {
 
 	cron *cron.Cron
 
+	geoAutoUpdateEntryID cron.EntryID
+
 	ctx    context.Context
 	cancel context.CancelFunc
+}
+
+func (s *Server) reloadGeoAutoUpdateJob(expr string) error {
+	if s == nil || s.cron == nil {
+		return nil
+	}
+	if expr == "" {
+		expr = "@daily"
+	}
+	id, err := s.cron.AddJob(expr, job.NewUpdateGeoJob())
+	if err != nil {
+		return err
+	}
+	oldID := s.geoAutoUpdateEntryID
+	s.geoAutoUpdateEntryID = id
+	if oldID != 0 {
+		s.cron.Remove(oldID)
+	}
+	return nil
 }
 
 // NewServer creates a new web server instance with a cancellable context.
@@ -300,6 +322,18 @@ func (s *Server) startTask(restartXray bool) {
 	s.cron.AddJob("@weekly", job.NewPeriodicTrafficResetJob("weekly"))
 	// Run once a month, midnight, first of month
 	s.cron.AddJob("@monthly", job.NewPeriodicTrafficResetJob("monthly"))
+
+	runtime, err := s.settingService.GetGeoAutoUpdateCron()
+	if err != nil || runtime == "" {
+		runtime = "@daily"
+	}
+	id, err := s.cron.AddJob(runtime, job.NewUpdateGeoJob())
+	if err != nil {
+		logger.Warning("Add NewUpdateGeoJob error:", err)
+	} else {
+		s.geoAutoUpdateEntryID = id
+	}
+	global.SetGeoAutoUpdateReloader(s.reloadGeoAutoUpdateJob)
 
 	// LDAP sync scheduling
 	if ldapEnabled, _ := s.settingService.GetLdapEnable(); ldapEnabled {

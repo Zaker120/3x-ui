@@ -1388,18 +1388,68 @@ func (s *ServerService) IsValidGeofileName(filename string) bool {
 	return matched
 }
 
+type GeofileStat struct {
+	Name    string `json:"name"`
+	Size    int64  `json:"size"`
+	ModTime int64  `json:"modTime"`
+	Exists  bool   `json:"exists"`
+}
+
+var managedGeofileNames = []string{
+	"geosite.dat",
+	"geoip.dat",
+	"geosite_IR.dat",
+	"geoip_IR.dat",
+	"geosite_RU.dat",
+	"geoip_RU.dat",
+	"geosite_ROSCOM.dat",
+	"geoip_ROSCOM.dat",
+}
+
+func (s *ServerService) GetGeofilesStats() []GeofileStat {
+	stats := make([]GeofileStat, 0, len(managedGeofileNames))
+	for _, name := range managedGeofileNames {
+		stat := GeofileStat{Name: name}
+		if info, err := os.Stat(filepath.Join(config.GetBinFolderPath(), name)); err == nil {
+			stat.Exists = true
+			stat.Size = info.Size()
+			stat.ModTime = info.ModTime().Unix()
+		}
+		stats = append(stats, stat)
+	}
+	return stats
+}
+
+func (s *ServerService) UpdateGeofiles(names []string) error {
+	if len(names) == 0 {
+		return s.UpdateGeofile("")
+	}
+	var errorMessages []string
+	for _, name := range names {
+		if err := s.UpdateGeofile(name); err != nil {
+			errorMessages = append(errorMessages, err.Error())
+		}
+	}
+	if len(errorMessages) > 0 {
+		return common.NewErrorf("%s", strings.Join(errorMessages, "\r\n"))
+	}
+	return nil
+}
+
 func (s *ServerService) UpdateGeofile(fileName string) error {
 	type geofileEntry struct {
 		URL      string
 		FileName string
 	}
 	geofileAllowlist := map[string]geofileEntry{
-		"geoip.dat":      {"https://github.com/Loyalsoldier/v2ray-rules-dat/releases/latest/download/geoip.dat", "geoip.dat"},
-		"geosite.dat":    {"https://github.com/Loyalsoldier/v2ray-rules-dat/releases/latest/download/geosite.dat", "geosite.dat"},
-		"geoip_IR.dat":   {"https://github.com/chocolate4u/Iran-v2ray-rules/releases/latest/download/geoip.dat", "geoip_IR.dat"},
-		"geosite_IR.dat": {"https://github.com/chocolate4u/Iran-v2ray-rules/releases/latest/download/geosite.dat", "geosite_IR.dat"},
-		"geoip_RU.dat":   {"https://github.com/runetfreedom/russia-v2ray-rules-dat/releases/latest/download/geoip.dat", "geoip_RU.dat"},
-		"geosite_RU.dat": {"https://github.com/runetfreedom/russia-v2ray-rules-dat/releases/latest/download/geosite.dat", "geosite_RU.dat"},
+		"geoip.dat":          {"https://github.com/Loyalsoldier/v2ray-rules-dat/releases/latest/download/geoip.dat", "geoip.dat"},
+		"geosite.dat":        {"https://github.com/Loyalsoldier/v2ray-rules-dat/releases/latest/download/geosite.dat", "geosite.dat"},
+		"geoip_IR.dat":       {"https://github.com/chocolate4u/Iran-v2ray-rules/releases/latest/download/geoip.dat", "geoip_IR.dat"},
+		"geosite_IR.dat":     {"https://github.com/chocolate4u/Iran-v2ray-rules/releases/latest/download/geosite.dat", "geosite_IR.dat"},
+		"geoip_RU.dat":       {"https://github.com/runetfreedom/russia-v2ray-rules-dat/releases/latest/download/geoip.dat", "geoip_RU.dat"},
+		"geosite_RU.dat":     {"https://github.com/runetfreedom/russia-v2ray-rules-dat/releases/latest/download/geosite.dat", "geosite_RU.dat"},
+		"geoip_ROSCOM.dat":   {"https://github.com/hydraponique/roscomvpn-geoip/releases/latest/download/geoip.dat", "geoip_ROSCOM.dat"},
+		"geosite_ROSCOM.dat": {"https://github.com/hydraponique/roscomvpn-geosite/releases/latest/download/geosite.dat", "geosite_ROSCOM.dat"},
 	}
 
 	// Strict allowlist check to avoid writing uncontrolled files

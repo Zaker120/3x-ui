@@ -53,6 +53,7 @@ export interface AllSetting {
   subPath: string;
   subPort: number;
   subProfileUrl: string;
+  subRoutingSource: string;
   subRoutingRules: string;
   subShowInfo: boolean;
   subSupportUrl: string;
@@ -140,6 +141,7 @@ export interface AllSettingView {
   subPath: string;
   subPort: number;
   subProfileUrl: string;
+  subRoutingSource: string;
   subRoutingRules: string;
   subShowInfo: boolean;
   subSupportUrl: string;
